@@ -42,12 +42,13 @@ Do not convert it to Workers, Pages, or Wrangler unless the operator explicitly 
 
 - Edition **2024**, MSRV **1.88** (`time` ≥ 0.3.47 / RUSTSEC-2026-0009). `rust-toolchain.toml` uses stable; CI also runs `cargo +1.88.0 test`.
 - Format: `cargo fmt --all`. Clippy: `cargo clippy --all-targets --locked -- -D warnings`.
+- Keep the lockfile on Rust 1.88. `tokio` 1.55 pulls `parking_lot` 0.13, which requires rustc 1.95; stay on `tokio` 1.54.2 until the MSRV moves. `generic-array` stays 0.14.7. After `cargo update`, re-pin with `cargo update tokio@1.55.0 --precise 1.54.2` if the resolver selects 1.55.
 
 ## Invariants
 
 - **One HTTP stack**: `ureq` 3 with a long-lived `Agent` (connection pool). `http_status_as_error` is off so 4xx/5xx JSON error bodies can be read. Do not add `reqwest` unless async becomes a hard requirement. ureq 3.6’s default `rustls` feature uses aws-lc-rs (hybrid post-quantum). Keep that default, and do not enable the `cookies` feature.
 - **PATCH, not PUT**: [Update DNS Record](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/edit/) (`PATCH /zones/{zone_id}/dns_records/{id}`) with `{ "content": "<ip>" }` so TTL/proxied/tags stay intact.
-- **Filter server-side** with `type=A` / `type=AAAA` and paginate (`per_page=100`). Request only families enabled by `CHANGE_FLARE_IP_MODE`. When every `CLOUDFLARE_RECORD_NAMES` entry is an FQDN, also pass `name=<fqdn>` (exact; trailing dots stripped; duplicates dropped). Mixing a host label with an FQDN lists the type once and matches locally. The current OpenAPI also documents nested `name.exact`; the string `name=` filter remains the compatible exact match used by cloudflare-go v4. Never rewrite CNAME/MX/TXT.
+- **Filter server-side** with `type=A` / `type=AAAA` and paginate (`per_page=100`). Request only families enabled by `CHANGE_FLARE_IP_MODE`. When every `CLOUDFLARE_RECORD_NAMES` entry is an FQDN, also pass `name=<fqdn>` (exact; trailing dots stripped; duplicates dropped). Mixing a host label with an FQDN lists the type once and matches locally. The List DNS Records API documents string `name=` as a convenience alias for nested `name.exact`. Keep `name=` and page pagination (`page` / `per_page`); cursor pagination is optional and unused. Never rewrite CNAME/MX/TXT.
 - **Prefer `CLOUDFLARE_RECORD_NAMES`**. Updating every address record in a zone is supported for tiny/dedicated zones only; log a warning when the filter is empty.
 - **Bearer API tokens**, not Global API keys. Required permission: **Zone DNS Edit** (dashboard template: Edit zone DNS). `CLOUDFLARE_API_TOKEN` wins when non-empty; an empty token falls through to `CLOUDFLARE_API_KEY`.
 - **No secrets in logs, tests, or docs**. `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_API_KEY` are env-only; `.env` is gitignored.
